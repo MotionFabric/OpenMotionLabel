@@ -8,7 +8,6 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -51,7 +50,7 @@ def upload(
     session: str = "M0",
     name: str = "walk 01.c3d",
     overwrite: bool = False,
-) -> httpx.Response:
+) -> Any:
     return client.post(
         "/api/uploads",
         params={

@@ -53,5 +53,17 @@ environment. Nothing else depends on it; see [CGM checks with pyCGM2](../guide/c
 
 ## From source
 
-For development, see [Contributing](../development/contributing.md). Building the interface
-needs Node.js 20.19 or newer.
+```bash
+git clone https://github.com/MotionFabric/OpenMotionLabel.git
+```
+
+```bash
+cd OpenMotionLabel && python -m pip install -e ".[dev]"
+```
+
+```bash
+cd frontend && npm ci && npm run build
+```
+
+Building the interface needs Node.js 20.19 or newer. [Architecture](../development/architecture.md)
+explains how the parts fit together.
