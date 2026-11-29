@@ -1,0 +1,3 @@
+name: CGM2.4 full body
+description: CGM2.4 lower body with the Plug-in Gait upper body (pyCGM2 "FullBody CGM24").
+extends: [cgm24_lower, _pig_upper]

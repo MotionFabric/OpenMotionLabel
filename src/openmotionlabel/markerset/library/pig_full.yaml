@@ -1,0 +1,3 @@
+name: PiG full body
+description: Plug-in Gait full-body marker set (lower body plus head, trunk and arms).
+extends: [pig_lower, _pig_upper]

@@ -1,0 +1,94 @@
+name: PiG upper body (building block)
+description: Plug-in Gait head, trunk and arm markers; combined with a lower-body set.
+abstract: true
+
+segments:
+  - {name: Thorax, parent: Pelvis}
+  - {name: Head, parent: Thorax}
+  - {name: LeftClavicle, parent: Thorax}
+  - {name: LeftHumerus, parent: LeftClavicle}
+  - {name: LeftRadius, parent: LeftHumerus}
+  - {name: LeftHand, parent: LeftRadius}
+  - {name: RightClavicle, parent: Thorax}
+  - {name: RightHumerus, parent: RightClavicle}
+  - {name: RightRadius, parent: RightHumerus}
+  - {name: RightHand, parent: RightRadius}
+
+markers:
+  - {name: LFHD, segment: Head, description: Left front head}
+  - {name: RFHD, segment: Head, description: Right front head}
+  - {name: LBHD, segment: Head, description: Left back head}
+  - {name: RBHD, segment: Head, description: Right back head}
+  - {name: C7, segment: Thorax, description: Spinous process of the 7th cervical vertebra}
+  - {name: T10, segment: Thorax, description: Spinous process of the 10th thoracic vertebra}
+  - {name: CLAV, segment: Thorax, description: Jugular notch}
+  - {name: STRN, segment: Thorax, description: Xiphoid process}
+  - {name: RBAK, segment: Thorax, asym: true, mirror: null, description: Right scapula (asymmetry marker)}
+  - {name: LBAK, segment: Thorax, asym: true, optional: true, mirror: null, description: Left scapula (used instead of RBAK)}
+  - {name: LSHO, segment: LeftClavicle, description: Left acromioclavicular joint}
+  - {name: RSHO, segment: RightClavicle, description: Right acromioclavicular joint}
+  - {name: LUPA, segment: LeftHumerus, asym: true, optional: true, description: Left upper arm}
+  - {name: RUPA, segment: RightHumerus, asym: true, optional: true, description: Right upper arm}
+  - {name: LELB, segment: LeftHumerus, description: Left lateral humeral epicondyle}
+  - {name: RELB, segment: RightHumerus, description: Right lateral humeral epicondyle}
+  - {name: LFRM, segment: LeftRadius, asym: true, optional: true, aliases: [LFRA], description: Left forearm}
+  - {name: RFRM, segment: RightRadius, asym: true, optional: true, aliases: [RFRA], description: Right forearm}
+  - {name: LWRA, segment: LeftRadius, description: Left wrist (thumb side)}
+  - {name: RWRA, segment: RightRadius, description: Right wrist (thumb side)}
+  - {name: LWRB, segment: LeftRadius, description: Left wrist (little-finger side)}
+  - {name: RWRB, segment: RightRadius, description: Right wrist (little-finger side)}
+  - {name: LFIN, segment: LeftHand, description: Left second metacarpal head}
+  - {name: RFIN, segment: RightHand, description: Right second metacarpal head}
+
+clusters:
+  - {name: head, markers: [LFHD, RFHD, LBHD, RBHD]}
+  - {name: thorax, markers: [C7, T10, CLAV, STRN, RBAK, LBAK]}
+  - {name: left_upper_arm, markers: [LSHO, LUPA, LELB]}
+  - {name: left_forearm, markers: [LELB, LFRM, LWRA, LWRB]}
+  - {name: left_hand, markers: [LWRA, LWRB, LFIN]}
+  - {name: right_upper_arm, markers: [RSHO, RUPA, RELB]}
+  - {name: right_forearm, markers: [RELB, RFRM, RWRA, RWRB]}
+  - {name: right_hand, markers: [RWRA, RWRB, RFIN]}
+
+alternatives:
+  - options: [[RBAK], [LBAK]]
+
+sticks:
+  - [LFHD, RFHD]
+  - [LFHD, LBHD]
+  - [LFHD, RBHD]
+  - [RFHD, LBHD]
+  - [RFHD, RBHD]
+  - [LBHD, RBHD]
+  - [C7, T10]
+  - [C7, CLAV]
+  - [C7, STRN]
+  - [C7, RBAK]
+  - [T10, CLAV]
+  - [T10, STRN]
+  - [T10, RBAK]
+  - [CLAV, STRN]
+  - [CLAV, LSHO]
+  - [CLAV, RSHO]
+  - [LSHO, LUPA]
+  - [LUPA, LELB]
+  - [LSHO, LELB]
+  - [LELB, LFRM]
+  - [LFRM, LWRA]
+  - [LFRM, LWRB]
+  - [LELB, LWRA]
+  - [LELB, LWRB]
+  - [LWRA, LWRB]
+  - [LWRA, LFIN]
+  - [LWRB, LFIN]
+  - [RSHO, RUPA]
+  - [RUPA, RELB]
+  - [RSHO, RELB]
+  - [RELB, RFRM]
+  - [RFRM, RWRA]
+  - [RFRM, RWRB]
+  - [RELB, RWRA]
+  - [RELB, RWRB]
+  - [RWRA, RWRB]
+  - [RWRA, RFIN]
+  - [RWRB, RFIN]

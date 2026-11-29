@@ -1,0 +1,55 @@
+# ---------------------------------------------------------------------------
+# Patient and other private data: NEVER commit these.
+# Only synthetic or public, license-checked files may live in tests/data/.
+# tools/check_no_patient_data.py enforces the same rules in pre-commit and CI.
+# ---------------------------------------------------------------------------
+Test_data/
+*.c3d
+!tests/data/**/*.c3d
+*.c3d.orig
+# OpenMotionLabel edit logs live next to their (private) trials
+*.oml.jsonl
+*.oml.jsonl.stale
+*.vsk
+*.mp
+*.enf
+*.x1d
+*.x2d
+*.xcp
+*.system
+*.avi
+*.mp4
+*.gt.npz
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/*.tsbuildinfo
+# The built UI is generated into the package and bundled into the wheel.
+src/openmotionlabel/web/
+
+# Local evaluation output
+eval_out/
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
+
+.claude/
+# Built documentation (mkdocs build)
+site/

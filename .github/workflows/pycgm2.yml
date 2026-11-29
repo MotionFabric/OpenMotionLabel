@@ -1,0 +1,72 @@
+name: pyCGM2 bridge
+
+# The bridge against a real pyCGM2, at a pinned commit, with OpenSim (CGM2.4 and 2.5 run its
+# inverse kinematics), on Windows, macOS and Linux. pyCGM2 gets OpenMotionLabel's BTK layer over
+# ezc3d (bridges/pycgm2/btk_compat.py): BTK itself is published for Windows only. One Windows job
+# runs on BTK, as a cross-check. ezc3d comes from pip: OpenSim's conda package ships an older
+# ezc3d library that replaces conda-forge's. The rest of the bridge runs on all three systems in
+# ci.yml, against the stand-in in tests/pycgm2_standin.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "src/openmotionlabel/bridges/**"
+      - "tests/test_pycgm2*.py"
+      - "tests/test_btk_compat.py"
+      - ".github/workflows/pycgm2.yml"
+
+env:
+  PYCGM2_COMMIT: 83112a73bf5170f3a2d0b60620af28727fcfee43  # 4.4rc2, 12 Nov 2026
+
+jobs:
+  bridge:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            btk: ezc3d
+          - os: macos-latest
+            btk: ezc3d
+          - os: ubuntu-latest
+            btk: ezc3d
+          - os: windows-latest
+            btk: btk
+    name: ${{ matrix.os }} (${{ matrix.btk }})
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: conda-incubator/setup-miniconda@v3
+        with:
+          activate-environment: pycgm2
+          python-version: "3.10"
+          channels: conda-forge,opensim-org
+          conda-remove-defaults: true
+      - name: pyCGM2 environment
+        shell: bash -el {0}
+        run: |
+          conda install -y "numpy>=1.25,<1.26" opensim=4.5 scipy pandas matplotlib-base \
+            scikit-learn seaborn beautifulsoup4 lxml pyyaml yamlordereddictloader openpyxl jinja2 \
+            onnxruntime python-dotenv python-docx docxtpl
+          python -m pip install ezc3d
+          if [ "${{ matrix.btk }}" = "btk" ]; then conda install -y btk; fi
+          git clone https://github.com/pyCGM2/pyCGM2 "$RUNNER_TEMP/pyCGM2"
+          git -C "$RUNNER_TEMP/pyCGM2" checkout "$PYCGM2_COMMIT"
+          python -m pip install --no-deps "$RUNNER_TEMP/pyCGM2"
+          # pyCGM2 looks for its data next to the installed package, as its conda recipe puts it
+          site=$(python -c "import sysconfig; print(sysconfig.get_paths()['purelib'])")
+          mkdir -p "$site/Data"
+          cp -r "$RUNNER_TEMP/pyCGM2/Data/normativeData" "$RUNNER_TEMP/pyCGM2/Data/intellEventModels" "$site/Data/"
+          echo "OML_PYCGM2_PYTHON=$(python -c 'import sys; print(sys.executable)')" >> "$GITHUB_ENV"
+          echo "OML_PYCGM2_BTK=${{ matrix.btk }}" >> "$GITHUB_ENV"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: OpenMotionLabel
+        shell: bash
+        run: |
+          python -m pip install -e ".[dev]"
+          oml pycgm2 doctor
+          pytest -m pycgm2 -v

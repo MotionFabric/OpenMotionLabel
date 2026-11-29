@@ -1,0 +1,13 @@
+repos:
+  - repo: local
+    hooks:
+      - id: no-patient-data
+        name: Block patient data (C3D outside tests/data, VSK, MP, ENF, video)
+        entry: python tools/check_no_patient_data.py
+        language: system
+        pass_filenames: true
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff
+      - id: ruff-format

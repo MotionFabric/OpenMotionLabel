@@ -1,0 +1,24 @@
+name: CGM2.4 lower body
+description: >-
+  CGM2.3 markers plus first and fifth metatarsal heads for foot tracking; the second
+  metatarsal head (SMH) is only present in the static trial.
+extends: cgm23_lower
+markers:
+  - {name: LFMH, segment: LeftFoot, description: Left first metatarsal head}
+  - {name: RFMH, segment: RightFoot, description: Right first metatarsal head}
+  - {name: LVMH, segment: LeftFoot, description: Left fifth metatarsal head}
+  - {name: RVMH, segment: RightFoot, description: Right fifth metatarsal head}
+  - {name: LSMH, segment: LeftFoot, static_only: true, description: Left second metatarsal head (static)}
+  - {name: RSMH, segment: RightFoot, static_only: true, description: Right second metatarsal head (static)}
+extend_clusters:
+  left_foot: [LFMH, LVMH, LSMH]
+  right_foot: [RFMH, RVMH, RSMH]
+sticks:
+  - [LHEE, LFMH]
+  - [LHEE, LVMH]
+  - [LFMH, LTOE]
+  - [LVMH, LTOE]
+  - [RHEE, RFMH]
+  - [RHEE, RVMH]
+  - [RFMH, RTOE]
+  - [RVMH, RTOE]

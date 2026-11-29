@@ -1,0 +1,20 @@
+name: CGM1.1 lower body
+description: >-
+  CGM1.1 lower body: Plug-in Gait markers plus medial knee (KNM) and medial malleolus (MED)
+  markers in the static trial. CGM2.1 and CGM2.2 use the same markers.
+extends: pig_lower
+markers:
+  - {name: LKNM, segment: LeftFemur, static_only: true, description: Left medial femoral epicondyle}
+  - {name: RKNM, segment: RightFemur, static_only: true, description: Right medial femoral epicondyle}
+  - {name: LMED, segment: LeftTibia, static_only: true, description: Left medial malleolus}
+  - {name: RMED, segment: RightTibia, static_only: true, description: Right medial malleolus}
+extend_clusters:
+  left_thigh: [LKNM]
+  right_thigh: [RKNM]
+  left_shank: [LMED]
+  right_shank: [RMED]
+sticks:
+  - [LKNE, LKNM]
+  - [RKNE, RKNM]
+  - [LANK, LMED]
+  - [RANK, RMED]

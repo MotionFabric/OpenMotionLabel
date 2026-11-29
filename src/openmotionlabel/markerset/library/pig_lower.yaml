@@ -1,0 +1,74 @@
+name: PiG lower body
+description: >-
+  Plug-in Gait / CGM1.0 lower-body marker set: pelvis, thighs, shanks and feet.
+  Segments follow the Vicon Plug-in Gait skeleton.
+
+segments:
+  - {name: Pelvis}
+  - {name: LeftFemur, parent: Pelvis}
+  - {name: LeftTibia, parent: LeftFemur}
+  - {name: LeftFoot, parent: LeftTibia}
+  - {name: RightFemur, parent: Pelvis}
+  - {name: RightTibia, parent: RightFemur}
+  - {name: RightFoot, parent: RightTibia}
+
+markers:
+  - {name: LASI, segment: Pelvis, description: Left anterior superior iliac spine}
+  - {name: RASI, segment: Pelvis, description: Right anterior superior iliac spine}
+  - {name: LPSI, segment: Pelvis, description: Left posterior superior iliac spine}
+  - {name: RPSI, segment: Pelvis, description: Right posterior superior iliac spine}
+  - {name: SACR, segment: Pelvis, optional: true, description: Sacrum (used instead of LPSI and RPSI)}
+  - {name: LTHI, segment: LeftFemur, asym: true, description: Left lateral thigh}
+  - {name: RTHI, segment: RightFemur, asym: true, description: Right lateral thigh}
+  - {name: LKNE, segment: LeftFemur, description: Left lateral femoral epicondyle}
+  - {name: RKNE, segment: RightFemur, description: Right lateral femoral epicondyle}
+  - {name: LTIB, segment: LeftTibia, asym: true, description: Left lateral shank}
+  - {name: RTIB, segment: RightTibia, asym: true, description: Right lateral shank}
+  - {name: LANK, segment: LeftTibia, description: Left lateral malleolus}
+  - {name: RANK, segment: RightTibia, description: Right lateral malleolus}
+  - {name: LHEE, segment: LeftFoot, description: Left calcaneus}
+  - {name: RHEE, segment: RightFoot, description: Right calcaneus}
+  - {name: LTOE, segment: LeftFoot, description: Left second metatarsal head}
+  - {name: RTOE, segment: RightFoot, description: Right second metatarsal head}
+
+clusters:
+  - {name: pelvis, markers: [LASI, RASI, LPSI, RPSI, SACR]}
+  - {name: left_thigh, markers: [LTHI, LKNE]}
+  - {name: left_shank, markers: [LKNE, LTIB, LANK]}
+  - {name: left_foot, markers: [LANK, LHEE, LTOE]}
+  - {name: right_thigh, markers: [RTHI, RKNE]}
+  - {name: right_shank, markers: [RKNE, RTIB, RANK]}
+  - {name: right_foot, markers: [RANK, RHEE, RTOE]}
+
+alternatives:
+  - options: [[LPSI, RPSI], [SACR]]
+
+sticks:
+  - [LASI, RASI]
+  - [LASI, LPSI]
+  - [LASI, RPSI]
+  - [RASI, LPSI]
+  - [RASI, RPSI]
+  - [LPSI, RPSI]
+  - [LASI, SACR]
+  - [RASI, SACR]
+  - [LASI, LTHI]
+  - [LASI, LKNE]
+  - [LPSI, LKNE]
+  - [LTHI, LKNE]
+  - [LKNE, LTIB]
+  - [LKNE, LANK]
+  - [LTIB, LANK]
+  - [LANK, LHEE]
+  - [LANK, LTOE]
+  - [LHEE, LTOE]
+  - [RASI, RTHI]
+  - [RASI, RKNE]
+  - [RPSI, RKNE]
+  - [RTHI, RKNE]
+  - [RKNE, RTIB]
+  - [RKNE, RANK]
+  - [RTIB, RANK]
+  - [RANK, RHEE]
+  - [RANK, RTOE]
+  - [RHEE, RTOE]

@@ -1,0 +1,28 @@
+name: Feature request
+description: An idea that would make OpenMotionLabel more useful in your lab.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you are trying to do
+      description: The task, and what makes it slow or impossible today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help
+      description: How you imagine it working. Nexus, Mokka or other tools you know are good examples.
+  - type: textarea
+    id: setup
+    attributes:
+      label: Your setup
+      description: Motion-capture system, marker set (Plug-in Gait, CGM2.4, custom...), typical trials.
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy
+      options:
+        - label: This request contains no patient recordings and nothing that identifies a person.
+          required: true

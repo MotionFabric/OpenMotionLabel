@@ -1,0 +1,30 @@
+name: CGM2.3 lower body
+description: CGM1.1 markers plus anterior thigh and shank skin markers used for tracking.
+extends: cgm11_lower
+markers:
+  - {name: LTHAP, segment: LeftFemur, description: Left proximal anterior thigh}
+  - {name: RTHAP, segment: RightFemur, description: Right proximal anterior thigh}
+  - {name: LTHAD, segment: LeftFemur, description: Left distal anterior thigh}
+  - {name: RTHAD, segment: RightFemur, description: Right distal anterior thigh}
+  - {name: LTIAP, segment: LeftTibia, description: Left proximal anterior shank}
+  - {name: RTIAP, segment: RightTibia, description: Right proximal anterior shank}
+  - {name: LTIAD, segment: LeftTibia, description: Left distal anterior shank}
+  - {name: RTIAD, segment: RightTibia, description: Right distal anterior shank}
+extend_clusters:
+  left_thigh: [LTHAP, LTHAD]
+  right_thigh: [RTHAP, RTHAD]
+  left_shank: [LTIAP, LTIAD]
+  right_shank: [RTIAP, RTIAD]
+sticks:
+  - [LTHAP, LTHAD]
+  - [LTHAD, LKNE]
+  - [LTHI, LTHAP]
+  - [RTHAP, RTHAD]
+  - [RTHAD, RKNE]
+  - [RTHI, RTHAP]
+  - [LTIAP, LTIAD]
+  - [LTIAD, LANK]
+  - [LTIB, LTIAP]
+  - [RTIAP, RTIAD]
+  - [RTIAD, RANK]
+  - [RTIB, RTIAP]

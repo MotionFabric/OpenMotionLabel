@@ -1,0 +1,66 @@
+name: Bug report
+description: Something does not work as described.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a problem. **Never attach patient recordings**, subject names or
+        codes, or screenshots that show them. To show a problem with data, use `oml example`
+        (a synthetic session) or `oml synth` (an unlabeled copy of a labeled trial).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what happened, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. oml example ~/oml-example
+        2. oml serve --root ~/oml-example
+        3. ...
+  - type: input
+    id: version
+    attributes:
+      label: OpenMotionLabel version
+      description: The output of `oml --version`.
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System and browser
+      placeholder: macOS 15 (Apple Silicon), Python 3.12, Chrome 142
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Interface (viewing, labeling by hand)
+        - Auto-labeling
+        - Gaps and filtering
+        - Gait events
+        - pyCGM2 / CGM checks
+        - Uploads or remote access
+        - Command line
+        - Installation
+        - Something else
+  - type: textarea
+    id: logs
+    attributes:
+      label: Messages or logs
+      description: Error messages from the terminal where `oml` runs, or from `oml pycgm2 doctor`.
+      render: text
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy
+      options:
+        - label: This report contains no patient recordings and nothing that identifies a person.
+          required: true

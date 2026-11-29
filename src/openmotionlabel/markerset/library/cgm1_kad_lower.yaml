@@ -1,0 +1,22 @@
+name: CGM1.0 KAD lower body
+description: >-
+  Plug-in Gait / CGM1.0 lower body calibrated with a knee alignment device (KAD).
+  The KAD markers are only present in the static trial.
+extends: pig_lower
+markers:
+  - {name: LKAX, segment: LeftFemur, static_only: true, description: Left KAD axis}
+  - {name: RKAX, segment: RightFemur, static_only: true, description: Right KAD axis}
+  - {name: LKD1, segment: LeftFemur, static_only: true, description: Left KAD arm 1}
+  - {name: RKD1, segment: RightFemur, static_only: true, description: Right KAD arm 1}
+  - {name: LKD2, segment: LeftFemur, static_only: true, description: Left KAD arm 2}
+  - {name: RKD2, segment: RightFemur, static_only: true, description: Right KAD arm 2}
+extend_clusters:
+  left_thigh: [LKAX, LKD1, LKD2]
+  right_thigh: [RKAX, RKD1, RKD2]
+sticks:
+  - [LKAX, LKD1]
+  - [LKAX, LKD2]
+  - [LKD1, LKD2]
+  - [RKAX, RKD1]
+  - [RKAX, RKD2]
+  - [RKD1, RKD2]
