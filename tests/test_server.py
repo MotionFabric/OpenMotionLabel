@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from openmotionlabel.markerset.match import best_markerset
 from openmotionlabel.server import COOKIE, Session, create_app
+from openmotionlabel.server.app import frame_ancestor
 
 TOKEN = "test-token"
 
@@ -63,6 +64,74 @@ def test_localhost_names_are_accepted(root: Path) -> None:
     for base_url in ("http://localhost:8765", "http://[::1]:8765"):
         client = TestClient(create_app(Session(root), TOKEN, web_dir=None), base_url=base_url)
         assert client.get("/").status_code == 200
+
+
+def test_a_proxy_can_send_the_token_as_a_bearer_header(root: Path) -> None:
+    """Behind a reverse proxy the token travels in a header, so the browser never holds it."""
+    client = TestClient(
+        create_app(Session(root), TOKEN, web_dir=None), base_url="http://localhost:8765"
+    )
+    assert client.get("/api/info", headers={"Authorization": f"Bearer {TOKEN}"}).status_code == 200
+    assert client.get("/api/info", headers={"Authorization": f"bearer  {TOKEN} "}).status_code == 200
+    for wrong in ("Bearer nope", f"Basic {TOKEN}", TOKEN, "Bearer", "Bearer tökén".encode("latin-1")):
+        refused = client.get("/api/info", headers={"Authorization": wrong})
+        assert refused.status_code == 401 and refused.headers["www-authenticate"] == "Bearer"
+    assert client.post("/api/auth", json={"token": "tökén"}).status_code == 403
+    assert client.cookies.get(COOKIE) is None
+
+
+def test_pages_may_not_be_framed_unless_origins_are_allowed(root: Path) -> None:
+    default = TestClient(create_app(Session(root), TOKEN, web_dir=None), base_url="http://localhost")
+    response = default.get("/")
+    assert response.headers["x-frame-options"] == "DENY"
+    assert "content-security-policy" not in response.headers
+    ancestors = ["self", "https://Portal.Example.org:8443/", "https://*.example.org", "'self'"]
+    framed = TestClient(
+        create_app(Session(root), TOKEN, web_dir=None, frame_ancestors=ancestors),
+        base_url="http://localhost",
+    )
+    for path in ("/", "/api/info"):  # the API's refusal too
+        response = framed.get(path)
+        assert "x-frame-options" not in response.headers
+        assert response.headers["content-security-policy"] == (
+            "frame-ancestors 'self' https://portal.example.org:8443 https://*.example.org"
+        )
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["*", "https://a.example.org; script-src *", "https://a.example.org/path", "javascript:x",
+     "ftp://a.example.org", "https://", "https://a b.org", "'unsafe-inline'", ""],
+)
+def test_frame_ancestors_must_be_origins(value: str) -> None:
+    with pytest.raises(ValueError, match="not an origin"):
+        frame_ancestor(value)
+
+
+def test_uploads_and_pycgm2_can_be_turned_off(root: Path) -> None:
+    session = Session(root)
+    client = TestClient(
+        create_app(session, TOKEN, web_dir=None, uploads=False, pycgm2=False),
+        base_url="http://localhost",
+    )
+    client.headers["Authorization"] = f"Bearer {TOKEN}"
+    info = client.get("/api/info").json()
+    assert info["uploads"]["enabled"] is False and info["pycgm2"] == {"enabled": False}
+    upload = client.post("/api/uploads", params={"subject": "S1", "session": "M0", "name": "a.c3d"})
+    assert upload.status_code == 403 and "turned off" in upload.json()["detail"]
+    status = client.get("/api/pycgm2", params={"refresh": True}).json()
+    assert status["available"] is False and "turned off" in status["reason"]
+    trial_id = client.post("/api/trials", json={"path": "trial.c3d"}).json()["id"]
+    for action in ("check", "fill", "events"):
+        refused = client.post(f"/api/trials/{trial_id}/cgm/{action}", json={})
+        assert refused.status_code == 403 and "turned off" in refused.json()["detail"]
+    assert session._bridge is None  # pyCGM2 was never looked for
+    assert not list(root.rglob("a.c3d"))
+
+
+def test_uploads_and_pycgm2_are_on_by_default(client: TestClient) -> None:
+    info = client.get("/api/info").json()
+    assert info["uploads"]["enabled"] is True and info["pycgm2"] == {"enabled": True}
 
 
 def test_paths_outside_the_root_are_refused(client: TestClient) -> None:

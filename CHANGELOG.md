@@ -2,7 +2,35 @@
 
 All notable changes to OpenMotionLabel. Versions follow [semantic versioning](https://semver.org/).
 
-## Unreleased
+## 1.0.0rc2
+
+### Running behind a reverse proxy
+
+- The interface asks for its files and the API with relative URLs, so the same package works at
+  `/` and under any path prefix that a reverse proxy strips. Open it with the prefix's trailing
+  slash (`/label/`, not `/label`).
+- `oml serve --uds PATH` listens on a Unix socket instead of a port, for a proxy on the same
+  computer (not on Windows). Only the user running `oml serve` may connect to it. It is removed
+  when the server stops, and a socket file left by a crash is replaced. When the token comes
+  from `OML_TOKEN` or `--token`, the startup lines don't print it.
+- The access token is also accepted in an `Authorization: Bearer` header, so a proxy can add it
+  and the browser never holds it.
+- New settings for an embedded OpenMotionLabel:
+  - `server.frame_ancestors`: origins (or `self`) that may show the interface in a frame. They
+    get a `Content-Security-Policy: frame-ancestors` header instead of `X-Frame-Options: DENY`.
+  - `server.uploads`: `false` hides **Upload** and refuses uploads.
+  - `pycgm2.enabled`: `false` hides the CGM tab and never starts pyCGM2.
+- New documentation pages:
+  [Behind a reverse proxy](https://motionfabric.github.io/OpenMotionLabel/guide/reverse-proxy/)
+  and [Stability](https://motionfabric.github.io/OpenMotionLabel/reference/stability/), which
+  lists what semantic versioning covers from 1.0.0 on.
+
+### Fixed
+
+- `oml serve` stops cleanly on SIGTERM, as sent by systemd and other service managers. Before,
+  the process ended before it could stop the pyCGM2 worker.
+- The server's refusals (a foreign host name, a missing token) carry the same security headers
+  as its other answers, and a token with non-ASCII characters no longer causes a server error.
 
 ## 1.0.0rc1
 

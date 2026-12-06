@@ -11,8 +11,10 @@ export interface Info {
   root: string;
   root_name: string;
   markersets: MarkerSetSummary[];
-  /** Largest file an upload may send. */
-  uploads: { max_bytes: number };
+  /** Whether uploads are allowed (the server.uploads setting), and the largest file one may send. */
+  uploads: { enabled: boolean; max_bytes: number };
+  /** Whether pyCGM2 may be used (the pycgm2.enabled setting); when not, the CGM tab is hidden. */
+  pycgm2: { enabled: boolean };
 }
 
 /** What the server stored for one uploaded file. */

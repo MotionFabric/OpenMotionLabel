@@ -10,7 +10,10 @@ Run it with the Python of a fresh environment where the built wheel is installed
 3. ``oml label`` labels the static, then a walking trial with it, and ``oml fill`` and
    ``oml events`` finish it;
 4. ``oml serve`` starts, the access token logs in, the interface and the API answer and list
-   the example session, and the server stops.
+   the example session, and the server stops;
+5. the interface asks for its files with relative URLs, so it works under a proxy's prefix;
+6. except on Windows, ``oml serve --uds`` answers on a Unix socket with the token as a Bearer
+   header, and removes the socket when it stops.
 
 It stops at the first failure with a message. Standard library only.
 """
@@ -18,10 +21,13 @@ It stops at the first failure with a message. Standard library only.
 from __future__ import annotations
 
 import argparse
+import http.client
 import http.cookiejar
 import json
 import os
+import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -99,6 +105,11 @@ def serve_check(oml: str, root: Path) -> None:
         page = opener.open(f"{base}/", timeout=10).read().decode("utf-8", "replace")
         if '<div id="root">' not in page:
             fail("the interface is missing from the package (no index.html served)")
+        assets = re.findall(r'(?:src|href)="([^"]*assets/[^"]+)"', page)
+        if not assets or any(not a.startswith("./assets/") for a in assets):
+            fail(f"the interface's files must have relative URLs (./assets/...), not {assets}")
+        for asset in assets:  # resolved against the page, as a browser does
+            opener.open(f"{base}/{asset[2:]}", timeout=10).read()
         listing = json.load(opener.open(f"{base}/api/files?dir=S01/M0", timeout=10))
         names = sorted(f["name"] for f in listing.get("files", []))
         if "walk01.c3d" not in names:
@@ -112,6 +123,73 @@ def serve_check(oml: str, root: Path) -> None:
             server.wait(timeout=10)
         except subprocess.TimeoutExpired:
             server.kill()
+
+
+class UnixConnection(http.client.HTTPConnection):
+    def __init__(self, path: str) -> None:
+        super().__init__("localhost", timeout=10)
+        self.socket_path = path
+
+    def connect(self) -> None:
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.sock.settimeout(10)
+        self.sock.connect(self.socket_path)
+
+
+def uds_get(path: str, url: str, token: str | None = None) -> tuple[int, bytes]:
+    connection = UnixConnection(path)
+    try:
+        headers = {"Authorization": f"Bearer {token}"} if token else {}
+        connection.request("GET", url, headers=headers)
+        response = connection.getresponse()
+        return response.status, response.read()
+    finally:
+        connection.close()
+
+
+def uds_check(oml: str, root: Path) -> None:
+    """``oml serve --uds``, as a reverse proxy on the same computer reaches it."""
+    folder = tempfile.mkdtemp(prefix="oml-", dir="/tmp" if os.path.isdir("/tmp") else None)
+    path = os.path.join(folder, "oml.sock")  # short: a socket path has at most 103 bytes
+    token = "smoke-test-socket-token"
+    server = subprocess.Popen(
+        [oml, "serve", "--root", str(root), "--uds", path],
+        env={**os.environ, "OML_TOKEN": token},
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    try:
+        for _ in range(120):  # up to 30 s to start
+            if server.poll() is not None:
+                fail(f"oml serve --uds stopped:\n{server.stdout.read() if server.stdout else ''}")
+            try:
+                status, _ = uds_get(path, "/api/info")
+                break
+            except (ConnectionRefusedError, FileNotFoundError):
+                time.sleep(0.25)
+        else:
+            fail("oml serve --uds did not answer within 30 s")
+        if status != 401:
+            fail(f"the API answered without the access token ({status})")
+        if os.stat(path).st_mode & 0o077:
+            fail(f"other users may connect to the socket ({oct(os.stat(path).st_mode)})")
+        status, body = uds_get(path, "/api/files?dir=S01/M0", token)
+        if status != 200 or "walk01.c3d" not in body.decode("utf-8", "replace"):
+            fail(f"the example session is not listed over the socket ({status})")
+    finally:
+        server.send_signal(signal.SIGTERM)
+        try:
+            output = server.communicate(timeout=10)[0]
+        except subprocess.TimeoutExpired:
+            server.kill()
+            output = ""
+    if os.path.exists(path):
+        fail("oml serve --uds left its socket behind")
+    if token in output:
+        fail("oml serve --uds printed a token given in OML_TOKEN")
+    shutil.rmtree(folder, ignore_errors=True)
+    print("oml serve --uds: the API answers on the socket with a Bearer token")
 
 
 def main() -> int:
@@ -137,6 +215,8 @@ def main() -> int:
     run(oml, "events", str(labeled), "--out", str(labeled))
     print(f"oml example, label, fill, events: ok ({labeled.name})")
     serve_check(oml, work)
+    if os.name != "nt":
+        uds_check(oml, work)
     print("smoke test passed")
     return 0
 

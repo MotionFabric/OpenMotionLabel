@@ -23,6 +23,8 @@ __all__ = [
 ]
 
 KNOWN_KEYS: dict[str, str] = {
+    "pycgm2.enabled": "whether `oml serve` may use pyCGM2: true (default) or false, which hides "
+    "the CGM tab and never starts pyCGM2",
     "pycgm2.python": "Python interpreter of the environment where pyCGM2 is installed",
     "pycgm2.command": "full command that starts Python with pyCGM2 (for example in a container), "
     "as a JSON list or one string",
@@ -33,6 +35,11 @@ KNOWN_KEYS: dict[str, str] = {
     "`oml serve`, as a JSON list or one name",
     "server.max_upload_mb": "largest C3D file an upload may send, in MB (default 100, "
     "Cloudflare's limit per request)",
+    "server.uploads": "whether the browser may upload C3D files to the data folder: true "
+    "(default) or false",
+    "server.frame_ancestors": "origins that may show the interface in a frame, as a JSON list or "
+    "one origin; 'self' is the page's own origin, for example behind a reverse proxy (default: "
+    "none, so no page may frame it)",
 }
 
 

@@ -26,7 +26,8 @@ ENVIRONMENT = [
     (
         "OML_TOKEN",
         "The access token of `oml serve` (as `--token`): a fixed token keeps the link "
-        "the same across restarts, e.g. behind a tunnel.",
+        "the same across restarts, e.g. behind a tunnel, and a reverse proxy sends it as "
+        "`Authorization: Bearer`.",
     ),
     ("OML_CONFIG", "Path of the settings file, instead of `~/.openmotionlabel/config.json`."),
     (

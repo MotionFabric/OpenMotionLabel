@@ -16,18 +16,21 @@ oml config set pycgm2.timeout 1200
 
 | Key | What it does |
 |---|---|
+| `pycgm2.enabled` | whether `oml serve` may use pyCGM2: true (default) or false, which hides the CGM tab and never starts pyCGM2 |
 | `pycgm2.python` | Python interpreter of the environment where pyCGM2 is installed |
 | `pycgm2.command` | full command that starts Python with pyCGM2 (for example in a container), as a JSON list or one string |
 | `pycgm2.timeout` | seconds a pyCGM2 call may take before it is stopped (default 600) |
 | `pycgm2.btk` | what pyCGM2 uses as BTK: auto (OpenMotionLabel's layer over ezc3d when ezc3d is installed, else BTK), ezc3d, or btk |
 | `server.public_hosts` | host names a tunnel (Cloudflare Tunnel, for instance) forwards to `oml serve`, as a JSON list or one name |
 | `server.max_upload_mb` | largest C3D file an upload may send, in MB (default 100, Cloudflare's limit per request) |
+| `server.uploads` | whether the browser may upload C3D files to the data folder: true (default) or false |
+| `server.frame_ancestors` | origins that may show the interface in a frame, as a JSON list or one origin; 'self' is the page's own origin, for example behind a reverse proxy (default: none, so no page may frame it) |
 
 ## Environment variables
 
 | Variable | What it does |
 |---|---|
-| `OML_TOKEN` | The access token of `oml serve` (as `--token`): a fixed token keeps the link the same across restarts, e.g. behind a tunnel. |
+| `OML_TOKEN` | The access token of `oml serve` (as `--token`): a fixed token keeps the link the same across restarts, e.g. behind a tunnel, and a reverse proxy sends it as `Authorization: Bearer`. |
 | `OML_CONFIG` | Path of the settings file, instead of `~/.openmotionlabel/config.json`. |
 | `OML_TEMPLATE_DIR` | Where `oml learn` writes static templates and where auto-labeling looks for them, instead of `~/.openmotionlabel/templates`. |
 | `OML_PYCGM2_PYTHON` | Python of the environment where pyCGM2 is installed (used when the `pycgm2.command` and `pycgm2.python` settings are not set). |

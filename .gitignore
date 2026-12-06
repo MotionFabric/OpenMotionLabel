@@ -47,6 +47,7 @@ eval_out/
 
 # OS / editors
 .DS_Store
+._*
 .idea/
 .vscode/
 

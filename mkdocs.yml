@@ -62,12 +62,14 @@ nav:
       - Gait events: guide/events.md
       - CGM checks with pyCGM2: guide/cgm.md
       - Uploads and remote access: guide/uploads-and-remote.md
+      - Behind a reverse proxy: guide/reverse-proxy.md
       - Batch work on the command line: guide/command-line.md
       - Marker sets: guide/marker-sets.md
   - Reference:
       - Command line: reference/cli.md
       - Settings: reference/settings.md
       - Files it reads and writes: reference/files.md
+      - Stability: reference/stability.md
   - Privacy and security: privacy-and-security.md
   - Validation: validation.md
   - Development:

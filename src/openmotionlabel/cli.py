@@ -6,7 +6,9 @@ import contextlib
 import json
 import os
 import secrets
+import signal
 import socket
+import stat
 import tempfile
 import threading
 import webbrowser
@@ -1036,6 +1038,76 @@ def _free_port(preferred: int) -> int:
             return int(probe.getsockname()[1])
 
 
+def _unix_socket(path: Path) -> tuple[socket.socket, int]:
+    """A Unix socket bound at ``path`` that only this user may connect to (mode 0600), and the
+    inode of its file, so that only that file is removed at exit. A socket file left by a
+    server that is no longer running is replaced; anything else at ``path`` is an error."""
+
+    def refuse(message: str) -> typer.BadParameter:
+        return typer.BadParameter(message, param_hint="--uds")
+
+    where = str(path)
+    if len(os.fsencode(where)) > 103:  # sun_path holds 104 bytes on macOS, NUL included
+        raise refuse("the path is too long for a Unix socket (at most 103 bytes)")
+    if path.is_symlink() or path.exists():
+        if not stat.S_ISSOCK(path.lstat().st_mode):
+            raise refuse(f"{path} exists and is not a socket")
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as probe:
+            try:
+                probe.connect(where)
+            except ConnectionRefusedError:  # nobody listens: left by a server that stopped
+                try:
+                    path.unlink()
+                except OSError as error:
+                    raise refuse(f"cannot remove the old socket {path}: {error.strerror}") from error
+            except FileNotFoundError:
+                pass
+            except OSError as error:
+                raise refuse(f"cannot use {path}: {error.strerror}") from error
+            else:
+                raise refuse(f"another server is listening on {path}")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    mask = os.umask(0o177)  # the file is created as 0600: never a moment open to others
+    try:
+        listener.bind(where)
+    except OSError as error:
+        listener.close()
+        raise refuse(f"cannot create {path}: {error.strerror}") from error
+    finally:
+        os.umask(mask)
+    return listener, path.lstat().st_ino
+
+
+def _remove_socket(path: Path, inode: int) -> None:
+    """Remove the socket file at exit, unless something else has taken its place since."""
+    with contextlib.suppress(OSError):
+        if path.lstat().st_ino == inode:
+            path.unlink()
+
+
+def _exit_on_sigterm(signum: int, frame: Any) -> None:
+    """SIGTERM, which supervisors such as systemd send to stop a service, as a normal exit.
+    uvicorn shuts down gracefully, then raises the signal again; with the default action the
+    process would end before ``serve`` cleans up (the pyCGM2 worker, the socket file)."""
+    raise SystemExit(0)
+
+
+def _flag_setting(key: str) -> bool:
+    """A true/false setting, true when unset: JSON true or false, or the words true/false,
+    yes/no, on/off, 1/0."""
+    from openmotionlabel.config import get_setting
+
+    value = get_setting(key, True)
+    if isinstance(value, bool):
+        return value
+    word = str(value).strip().lower()
+    if word in ("true", "yes", "on", "1"):
+        return True
+    if word in ("false", "no", "off", "0"):
+        return False
+    raise typer.BadParameter(f"must be true or false, not {value!r}", param_hint=f"setting {key}")
+
+
 @app.command()
 def example(
     folder: Path = typer.Argument(
@@ -1078,7 +1150,16 @@ def serve(
         file_okay=False,
         help="Folder with C3D files; the UI cannot leave it.",
     ),
-    port: int = typer.Option(8765, help="Port on 127.0.0.1 (another one is chosen if it is busy)."),
+    port: int | None = typer.Option(
+        None, help="Port on 127.0.0.1 (default 8765; another one is chosen if it is busy)."
+    ),
+    uds: Path | None = typer.Option(
+        None,
+        "--uds",
+        dir_okay=False,
+        help="Listen on this Unix socket instead of a port, for a reverse proxy on the same "
+        "computer. Only this user may connect, and no browser is opened. Not on Windows.",
+    ),
     browser: bool = typer.Option(
         True, "--browser/--no-browser", help="Open the UI in the default browser."
     ),
@@ -1099,17 +1180,22 @@ def serve(
         help="Largest C3D file an upload may send, in MB (default 100: Cloudflare's limit).",
     ),
 ) -> None:
-    """Start the browser UI on this computer (http://127.0.0.1, and a tunnel's host names)."""
+    """Start the browser UI on this computer (http://127.0.0.1 and a tunnel's host names, or a
+    Unix socket behind a reverse proxy)."""
     import uvicorn
 
     from openmotionlabel.config import get_setting
     from openmotionlabel.server import Session, create_app
-    from openmotionlabel.server.app import public_host
+    from openmotionlabel.server.app import frame_ancestor, public_host
     from openmotionlabel.server.uploads import DEFAULT_MAX_BYTES
 
+    if uds is not None:
+        if os.name == "nt" or not hasattr(socket, "AF_UNIX"):
+            raise typer.BadParameter("Unix sockets are not available on Windows", param_hint="--uds")
+        if port is not None:
+            raise typer.BadParameter("give a port or a socket, not both", param_hint="--port")
+    generated = token is None
     token = token or secrets.token_urlsafe(24)
-    port = _free_port(port)
-    url = f"http://127.0.0.1:{port}/?token={token}"
     if not public_hosts:
         configured = get_setting("server.public_hosts", [])
         public_hosts = [configured] if isinstance(configured, str) else list(configured or [])
@@ -1118,22 +1204,74 @@ def serve(
         max_upload_mb = float(get_setting("server.max_upload_mb", DEFAULT_MAX_BYTES / 1e6))
     if max_upload_mb <= 0:
         raise typer.BadParameter("must be more than 0", param_hint="--max-upload-mb")
-    session = Session(root)
-    application = create_app(
-        session, token, public_hosts=hosts, max_upload_bytes=int(max_upload_mb * 1e6)
-    )
-    typer.echo(f"OpenMotionLabel {__version__}: data folder {root.resolve()}")
-    typer.echo(f"Open {url}   (Ctrl+C to stop)")
-    for host in hosts:
-        typer.echo(f"Through the tunnel: https://{host}/?token={token}")
-    if hosts:
-        typer.echo(
-            "Anyone with that link can read, change and upload trials in this data folder: "
-            "put Cloudflare Access (or another login) in front of the tunnel (see the README)."
-        )
-    if browser:
-        threading.Timer(1.0, webbrowser.open, args=(url,)).start()
+    uploads, pycgm2 = _flag_setting("server.uploads"), _flag_setting("pycgm2.enabled")
+    framing = get_setting("server.frame_ancestors", [])
     try:
-        uvicorn.run(application, host="127.0.0.1", port=port, log_level="warning")
+        ancestors = [
+            frame_ancestor(str(a))
+            for a in ([framing] if isinstance(framing, str) else list(framing or []))
+        ]
+    except ValueError as error:
+        raise typer.BadParameter(str(error), param_hint="setting server.frame_ancestors") from error
+    listener: socket.socket | None = None
+    socket_file: tuple[Path, int] | None = None
+    tcp_port = 0
+    if uds is not None:
+        listener, inode = _unix_socket(uds)
+        socket_file = (uds, inode)
+    else:
+        tcp_port = _free_port(port or 8765)
+    url = f"http://127.0.0.1:{tcp_port}/?token={token}"
+    session = Session(root)
+    previous_sigterm = (
+        signal.signal(signal.SIGTERM, _exit_on_sigterm)
+        if threading.current_thread() is threading.main_thread()
+        else None
+    )
+    try:
+        application = create_app(
+            session,
+            token,
+            public_hosts=hosts,
+            max_upload_bytes=int(max_upload_mb * 1e6),
+            uploads=uploads,
+            pycgm2=pycgm2,
+            frame_ancestors=ancestors,
+        )
+        typer.echo(f"OpenMotionLabel {__version__}: data folder {root.resolve()}")
+        off = [name for name, on in (("uploads", uploads), ("pyCGM2", pycgm2)) if not on]
+        if off:
+            typer.echo("Turned off in the settings: " + ", ".join(off))
+        if ancestors:
+            typer.echo("May be shown in frames by: " + " ".join(ancestors))
+        if listener is not None:
+            # The token is shown only if it was made here: a supervisor that set OML_TOKEN
+            # can then keep these lines in its logs.
+            typer.echo(f"Listening on the Unix socket {uds}   (Ctrl+C to stop)")
+            if hosts:
+                typer.echo("Also answers for: " + ", ".join(hosts))
+            if generated:
+                typer.echo(f"Token (a proxy sends it as Authorization: Bearer …): {token}")
+            config = uvicorn.Config(application, log_level="warning")
+            uvicorn.Server(config).run(sockets=[listener])
+        else:
+            typer.echo(f"Open {url}   (Ctrl+C to stop)")
+            for host in hosts:
+                typer.echo(f"Through the tunnel: https://{host}/?token={token}")
+            if hosts:
+                what = "read, change and upload" if uploads else "read and change"
+                typer.echo(
+                    f"Anyone with that link can {what} trials in this data folder: put "
+                    "Cloudflare Access (or another login) in front of the tunnel (see the README)."
+                )
+            if browser:
+                threading.Timer(1.0, webbrowser.open, args=(url,)).start()
+            uvicorn.run(application, host="127.0.0.1", port=tcp_port, log_level="warning")
     finally:
         session.shutdown()  # stop the pyCGM2 worker, if it was started
+        if listener is not None:
+            listener.close()
+        if socket_file is not None:
+            _remove_socket(*socket_file)
+        if previous_sigterm is not None:
+            signal.signal(signal.SIGTERM, previous_sigterm)

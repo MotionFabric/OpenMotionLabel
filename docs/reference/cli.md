@@ -21,7 +21,7 @@ Everything the browser UI does to a trial can also be done from a terminal, for 
 | [`oml events`](#oml-events) | Detect foot strikes and foot offs and write them into the trial's EVENT group. |
 | [`oml eval-events`](#oml-eval-events) | Benchmark event detection: detect the events of labeled trials (ignoring the ones in the file) and compare them with the file's events and with the force plates. |
 | [`oml example`](#oml-example) | Write a small made-up session to try OpenMotionLabel on: a subject's unlabeled static and two unlabeled walking trials (synthetic, no recording involved). |
-| [`oml serve`](#oml-serve) | Start the browser UI on this computer (http://127.0.0.1, and a tunnel's host names). |
+| [`oml serve`](#oml-serve) | Start the browser UI on this computer (http://127.0.0.1 and a tunnel's host names, or a Unix socket behind a reverse proxy). |
 | [`oml pycgm2`](#oml-pycgm2) | The optional pyCGM2 bridge. |
 | [`oml config`](#oml-config) | Your OpenMotionLabel settings. |
 
@@ -223,12 +223,13 @@ Write a small made-up session to try OpenMotionLabel on: a subject's unlabeled s
 
 ## `oml serve`
 
-Start the browser UI on this computer (http://127.0.0.1, and a tunnel's host names).
+Start the browser UI on this computer (http://127.0.0.1 and a tunnel's host names, or a Unix socket behind a reverse proxy).
 
 | Argument or option | What it does | Default |
 |---|---|---|
 | `--root, -r` | Folder with C3D files; the UI cannot leave it. | `.` |
-| `--port` | Port on 127.0.0.1 (another one is chosen if it is busy). | `8765` |
+| `--port` | Port on 127.0.0.1 (default 8765; another one is chosen if it is busy). |  |
+| `--uds` | Listen on this Unix socket instead of a port, for a reverse proxy on the same computer. Only this user may connect, and no browser is opened. Not on Windows. |  |
 | `--browser / --no-browser` | Open the UI in the default browser. | on |
 | `--token` | Fixed access token, e.g. to keep a tunnel's link across restarts (default: random). (also `$OML_TOKEN`) |  |
 | `--public-host` | Also answer for this host name, the one a tunnel such as Cloudflare Tunnel forwards to this port (repeat it for several; default: the server.public_hosts setting). |  |

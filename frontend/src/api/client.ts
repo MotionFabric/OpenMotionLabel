@@ -30,6 +30,9 @@ export class ApiError extends Error {
   }
 }
 
+// Every URL here is relative ("api/…", never "/api/…"): it resolves against the page, so the
+// same build works at / and under any path prefix that a reverse proxy strips.
+
 async function call(path: string, init?: RequestInit): Promise<Response> {
   const response = await fetch(path, { credentials: "same-origin", ...init });
   if (!response.ok) {
@@ -89,7 +92,7 @@ export function uploadFile(
   });
   return new Promise((resolve, reject) => {
     const request = new XMLHttpRequest();
-    request.open("POST", `/api/uploads?${query.toString()}`);
+    request.open("POST", `api/uploads?${query.toString()}`);
     request.setRequestHeader("Content-Type", "application/octet-stream");
     request.upload.onprogress = (event) => {
       if (event.lengthComputable && onProgress) onProgress(event.loaded / event.total);
@@ -118,7 +121,7 @@ export async function authenticate(): Promise<void> {
   const params = new URLSearchParams(window.location.search);
   const token = params.get("token");
   if (!token) return;
-  await call("/api/auth", {
+  await call("api/auth", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ token }),
@@ -128,19 +131,19 @@ export async function authenticate(): Promise<void> {
   window.history.replaceState(null, "", `${window.location.pathname}${rest ? `?${rest}` : ""}${window.location.hash}`);
 }
 
-const trial = (id: string) => `/api/trials/${encodeURIComponent(id)}`;
+const trial = (id: string) => `api/trials/${encodeURIComponent(id)}`;
 
 export const api = {
-  info: () => getJson<Info>("/api/info"),
-  files: (dir: string) => getJson<FolderListing>(`/api/files?dir=${encodeURIComponent(dir)}`),
+  info: () => getJson<Info>("api/info"),
+  files: (dir: string) => getJson<FolderListing>(`api/files?dir=${encodeURIComponent(dir)}`),
   openTrial: (path: string, markerset?: string) =>
-    sendJson<TrialMeta>("POST", "/api/trials", { path, markerset: markerset ?? null }),
+    sendJson<TrialMeta>("POST", "api/trials", { path, markerset: markerset ?? null }),
   setMarkerset: (id: string, name: string) => sendJson<TrialMeta>("PUT", `${trial(id)}/markerset`, { name }),
   points: (id: string) => getBinary(`${trial(id)}/points`),
   tracklets: (id: string) => getJson<Tracklets>(`${trial(id)}/tracklets`),
   forcePlates: (id: string) => getJson<ForcePlatesMeta>(`${trial(id)}/forceplates`),
   forcePlateData: (id: string) => getBinary(`${trial(id)}/forceplates/data`),
-  markerset: (name: string) => getJson<MarkerSetDef>(`/api/markersets/${encodeURIComponent(name)}`),
+  markerset: (name: string) => getJson<MarkerSetDef>(`api/markersets/${encodeURIComponent(name)}`),
   state: (id: string) => getJson<StatePayload>(`${trial(id)}/state`),
   command: (id: string, command: CommandJson) => sendJson<StatePayload>("POST", `${trial(id)}/commands`, { command }),
   undo: (id: string) => sendJson<StatePayload>("POST", `${trial(id)}/undo`, {}),
@@ -150,7 +153,7 @@ export const api = {
   save: (id: string, options: SaveOptions) => sendJson<SaveResult>("POST", `${trial(id)}/save`, options),
   autolabel: (id: string, body: { mode: "keep" | "relabel"; avoid_heading?: number | null }) =>
     sendJson<StatePayload>("POST", `${trial(id)}/autolabel`, body),
-  pycgm2Status: (refresh = false) => getJson<PyCGM2Status>(`/api/pycgm2${refresh ? "?refresh=true" : ""}`),
+  pycgm2Status: (refresh = false) => getJson<PyCGM2Status>(`api/pycgm2${refresh ? "?refresh=true" : ""}`),
   cgmCheck: (id: string, body: { model: CGMModel; static?: string | null }) =>
     sendJson<CGMReport>("POST", `${trial(id)}/cgm/check`, body),
   cgmFill: (id: string, method: "kalman" | "pca") => sendJson<StatePayload>("POST", `${trial(id)}/cgm/fill`, { method }),

@@ -162,7 +162,8 @@ def test_the_size_limit(root: Path, tmp_path: Path, c3d_bytes: bytes) -> None:
     )
     assert streamed.status_code == 413
     assert everything_in(root) == []
-    assert client.get("/api/info").json()["uploads"] == {"max_bytes": len(c3d_bytes) - 1}
+    uploads = client.get("/api/info").json()["uploads"]
+    assert uploads == {"enabled": True, "max_bytes": len(c3d_bytes) - 1}
 
 
 def test_a_file_is_replaced_only_when_asked_and_never_while_open(

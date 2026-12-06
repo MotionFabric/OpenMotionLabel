@@ -21,6 +21,8 @@ does (`S01 Cal 01.c3d`, `static.c3d`).
   ticked, and never while it is open.
 - **Size:** files can be up to 100 MB (`--max-upload-mb`, or the `server.max_upload_mb`
   setting).
+- **Turned off:** with the `server.uploads` setting false, **Upload** is hidden and the server
+  refuses uploads, for example when a portal brings the files itself.
 
 ## Remote access through a Cloudflare tunnel
 
@@ -73,6 +75,9 @@ computer and forwards `https://oml.example.org` to `http://localhost:8765`.
     ```bash
     cloudflared tunnel run oml
     ```
+
+To put OpenMotionLabel behind your own web server or portal instead, with its own login, see
+[Behind a reverse proxy](reverse-proxy.md).
 
 For a first try, `cloudflared tunnel --url http://localhost:8765` gives a random
 `….trycloudflare.com` address; pass that address to `--public-host`. Cloudflare means quick

@@ -51,13 +51,15 @@ export function FilesPanel() {
             </span>
           ))}
         </span>
-        <button
-          className="upload-button"
-          onClick={() => openUpload(true)}
-          title="Upload C3D files into <subject>/<session>/"
-        >
-          Upload
-        </button>
+        {info?.uploads.enabled !== false && (
+          <button
+            className="upload-button"
+            onClick={() => openUpload(true)}
+            title="Upload C3D files into <subject>/<session>/"
+          >
+            Upload
+          </button>
+        )}
       </div>
       <ul className="file-list">
         {folder.parent !== null && (

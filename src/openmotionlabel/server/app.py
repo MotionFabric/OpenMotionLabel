@@ -2,23 +2,31 @@
 
 Security model (the data are patient recordings):
 
-* the server listens on 127.0.0.1 only;
+* the server listens on 127.0.0.1 only, or on a Unix socket that only its own user may
+  connect to (``oml serve --uds``, for a reverse proxy on the same computer);
 * every request must carry a localhost ``Host`` header, which defeats DNS-rebinding attacks.
   For remote access through a tunnel that forwards to this port (Cloudflare Tunnel, for
   instance), the tunnel's host names are allowed explicitly (``oml serve --public-host``);
 * ``/api`` requires a per-launch random token. The browser opens ``/?token=...``; the UI
   exchanges it (``POST /api/auth``) for an HttpOnly, SameSite=Strict cookie, so other web
-  pages cannot use the API on the user's behalf. Over HTTPS the cookie is also Secure;
+  pages cannot use the API on the user's behalf. Over HTTPS the cookie is also Secure. A
+  reverse proxy can send the token in an ``Authorization: Bearer`` header instead, so the
+  browser never sees it;
 * responses send no referrer (the launch URL holds the token), API responses are not cached,
-  and pages may not be framed;
+  and pages may not be framed, except by the origins in the ``server.frame_ancestors``
+  setting;
 * file access is confined to the folder given to ``oml serve``; uploads add C3D files to it
-  (``server/uploads.py``).
+  (``server/uploads.py``) unless the ``server.uploads`` setting turns them off.
+
+The built UI asks for its assets and the API with relative URLs, so the same build works at
+``/`` and under any path prefix that a reverse proxy strips.
 """
 
 from __future__ import annotations
 
 import contextlib
 import os
+import re
 import secrets
 from collections.abc import Callable, Iterable
 from pathlib import Path
@@ -50,11 +58,16 @@ from openmotionlabel.server.uploads import (
     store_upload,
 )
 
-__all__ = ["COOKIE", "create_app", "public_host"]
+__all__ = ["COOKIE", "create_app", "frame_ancestor", "public_host"]
 
 COOKIE = "oml_session"
 LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
+PYCGM2_OFF = "pyCGM2 is turned off on this server (the pycgm2.enabled setting)"
+_ORIGIN = re.compile(
+    r"(https?)://((?:\*\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*|\[[0-9a-f:.]+\])(:[0-9]{1,5})?/?",
+    re.IGNORECASE,
+)
 
 
 class AuthRequest(BaseModel):
@@ -233,9 +246,35 @@ def public_host(value: str) -> str:
     return _host_name(host)
 
 
+def frame_ancestor(value: str) -> str:
+    """One entry of the ``server.frame_ancestors`` setting as a ``frame-ancestors`` source:
+    ``'self'`` (also written ``self``), ``'none'``, or an origin such as
+    ``https://portal.example.org`` (a port and a leading ``*.`` are allowed). Anything else is
+    a ValueError, so a setting cannot slip another directive into the header."""
+    source = value.strip()
+    if source.lower() in ("self", "'self'"):
+        return "'self'"
+    if source.lower() in ("none", "'none'"):
+        return "'none'"
+    match = _ORIGIN.fullmatch(source)
+    if not match:
+        raise ValueError(
+            f"{value!r} is not an origin: use 'self' or one like https://portal.example.org"
+        )
+    scheme, host, port = match.groups()
+    return f"{scheme.lower()}://{host.lower()}{port or ''}"
+
+
 def _is_https(request: Request) -> bool:
     forwarded = request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower()
     return request.url.scheme == "https" or forwarded == "https"
+
+
+def _same(value: str, token: str) -> bool:
+    """Constant-time comparison, of bytes: ``compare_digest`` refuses non-ASCII strings."""
+    return secrets.compare_digest(
+        value.encode("utf-8", "surrogateescape"), token.encode("utf-8", "surrogateescape")
+    )
 
 
 def create_app(
@@ -245,10 +284,21 @@ def create_app(
     web_dir: Path | None = WEB_DIR,
     public_hosts: Iterable[str] = (),
     max_upload_bytes: int = DEFAULT_MAX_BYTES,
+    uploads: bool = True,
+    pycgm2: bool = True,
+    frame_ancestors: Iterable[str] = (),
 ) -> FastAPI:
     """The FastAPI application for one ``oml serve`` run. ``public_hosts``: host names a
-    tunnel forwards to this server, besides localhost."""
+    tunnel forwards to this server, besides localhost. ``uploads`` and ``pycgm2`` turn those
+    features off when False. ``frame_ancestors``: who may show the pages in a frame
+    (``'self'`` or origins, see ``frame_ancestor``); nobody by default."""
     allowed_hosts = LOCAL_HOSTS | {public_host(h) for h in public_hosts if public_host(h)}
+    ancestors = list(dict.fromkeys(frame_ancestor(a) for a in frame_ancestors))
+    framing = (
+        ("Content-Security-Policy", "frame-ancestors " + " ".join(ancestors))
+        if ancestors
+        else ("X-Frame-Options", "DENY")
+    )
     app = FastAPI(
         title="OpenMotionLabel",
         version=__version__,
@@ -258,21 +308,32 @@ def create_app(
     )
     app.state.session = session
 
+    def authenticated(request: Request) -> bool:
+        """The token as the session cookie, or as ``Authorization: Bearer`` from a proxy."""
+        scheme, _, credentials = request.headers.get("authorization", "").partition(" ")
+        bearer = credentials.strip() if scheme.lower() == "bearer" else ""
+        candidates = (request.cookies.get(COOKIE, ""), bearer)
+        return any(_same(value, token) for value in candidates if value)
+
     @app.middleware("http")
     async def guard(request: Request, call_next: RequestResponseEndpoint) -> Response:
+        path = request.url.path
         if _host_name(request.headers.get("host", "")).lower() not in allowed_hosts:
-            return JSONResponse(
+            response: Response = JSONResponse(
                 {"detail": "this server only answers on localhost and its public host names"},
                 status_code=403,
             )
-        path = request.url.path
-        needs_token = path.startswith("/api/") and path != "/api/auth"
-        if needs_token and not secrets.compare_digest(request.cookies.get(COOKIE, ""), token):
-            return JSONResponse({"detail": "not authenticated"}, status_code=401)
-        response = await call_next(request)
+        elif path.startswith("/api/") and path != "/api/auth" and not authenticated(request):
+            response = JSONResponse(
+                {"detail": "not authenticated"},
+                status_code=401,
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        else:
+            response = await call_next(request)
         response.headers.setdefault("Referrer-Policy", "no-referrer")
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
-        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault(*framing)
         if path.startswith("/api/"):
             response.headers.setdefault("Cache-Control", "no-store")
         return response
@@ -287,7 +348,7 @@ def create_app(
 
     @api.post("/auth", status_code=204)
     def auth(body: AuthRequest, request: Request) -> Response:
-        if not secrets.compare_digest(body.token, token):
+        if not _same(body.token, token):
             raise HTTPException(403, "wrong token")
         response = Response(status_code=204)
         response.set_cookie(
@@ -305,7 +366,8 @@ def create_app(
             "markersets": [
                 {"name": name, "title": ms.name, "markers": len(ms.markers)} for name, ms in sets
             ],
-            "uploads": {"max_bytes": max_upload_bytes},
+            "uploads": {"enabled": uploads, "max_bytes": max_upload_bytes},
+            "pycgm2": {"enabled": pycgm2},
         }
 
     @api.get("/files")
@@ -327,6 +389,8 @@ def create_app(
     ) -> dict[str, Any]:
         """Store the request's body (one C3D file) as
         ``<subject>/<session>/<name>`` in the data folder."""
+        if not uploads:
+            raise HTTPException(403, "uploads are turned off on this server")
         length = request.headers.get("content-length", "")
         try:
             target = plan_upload(subject, session_name, name)
@@ -458,11 +522,24 @@ def create_app(
     @api.get("/pycgm2")
     def pycgm2_status(refresh: bool = False) -> dict[str, Any]:
         """Whether pyCGM2 can be used, and if not, why and how to set it up."""
+        if not pycgm2:  # never look for it, let alone start it
+            return {
+                "available": False,
+                "reason": PYCGM2_OFF + ".",
+                "source": None,
+                "command": None,
+                "tried": [],
+                "info": None,
+                "tested": False,
+                "setup": "Whoever runs oml serve can set pycgm2.enabled to true and restart it.",
+            }
         return session.pycgm2_status(refresh=refresh)
 
     def with_cgm(
         trial_id: str, action: Callable[[OpenTrial, Any], dict[str, Any]]
     ) -> dict[str, Any]:
+        if not pycgm2:
+            raise HTTPException(403, PYCGM2_OFF)
         target = opened(trial_id)
         try:
             cgm = session.cgm()

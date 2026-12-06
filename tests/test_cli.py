@@ -1,12 +1,25 @@
 from __future__ import annotations
 
+import http.client
 import json
+import os
+import shutil
+import signal
+import socket
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
+import pytest
+import typer
 from typer.testing import CliRunner
 
 from openmotionlabel import __version__
-from openmotionlabel.cli import app
+from openmotionlabel.cli import _unix_socket, app
 from openmotionlabel.eval import load_truth
 from openmotionlabel.io import ChannelKind, read_c3d
 
@@ -177,3 +190,136 @@ def test_example_session_through_the_whole_pipeline(tmp_path: Path) -> None:
 
     forced = runner.invoke(app, ["example", str(folder), "--force"])
     assert forced.exit_code == 0 and all(label.startswith("*") for label in read_c3d(static).labels)
+
+
+# ---------------------------------------------------------------- oml serve --uds
+
+unix_only = pytest.mark.skipif(
+    os.name == "nt" or not hasattr(socket, "AF_UNIX"), reason="Unix sockets"
+)
+
+
+@pytest.fixture
+def short_dir() -> Iterator[Path]:
+    """A folder with a short path: a socket's path may not exceed 103 bytes, and macOS's
+    temporary folders are long."""
+    folder = Path(tempfile.mkdtemp(prefix="oml-", dir="/tmp" if os.path.isdir("/tmp") else None))
+    yield folder
+    shutil.rmtree(folder, ignore_errors=True)
+
+
+class UnixConnection(http.client.HTTPConnection):
+    """HTTP over a Unix socket, as a reverse proxy on the same computer talks to the server."""
+
+    def __init__(self, path: Path) -> None:
+        super().__init__("localhost", timeout=10)
+        self.socket_path = str(path)
+
+    def connect(self) -> None:
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.sock.settimeout(10)
+        self.sock.connect(self.socket_path)
+
+
+def get(path: Path, url: str, **headers: str) -> tuple[int, dict[str, str], bytes]:
+    connection = UnixConnection(path)
+    try:
+        connection.request("GET", url, headers=headers)
+        response = connection.getresponse()
+        return response.status, {k.lower(): v for k, v in response.getheaders()}, response.read()
+    finally:
+        connection.close()
+
+
+def flat(output: str) -> str:
+    """Typer's error box without its frame and line breaks."""
+    return " ".join(output.replace("│", " ").split())
+
+
+@unix_only
+def test_serve_on_a_unix_socket(
+    make_c3d: Callable[..., Path], tmp_path: Path, short_dir: Path
+) -> None:
+    make_c3d("data/walk.c3d")
+    sock = short_dir / "oml.sock"
+    config = tmp_path / "config.json"
+    config.write_text(json.dumps({"server.uploads": False, "server.frame_ancestors": "self"}))
+    env = {**os.environ, "OML_TOKEN": "socket-token", "OML_CONFIG": str(config)}
+    command = [sys.executable, "-c", "from openmotionlabel.cli import app; app()", "serve"]
+    server = subprocess.Popen(
+        [*command, "--uds", str(sock), "--root", str(tmp_path / "data")],
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    try:
+        deadline = time.monotonic() + 30
+        while True:
+            try:
+                status, _, _ = get(sock, "/api/info")
+                break
+            except (ConnectionRefusedError, FileNotFoundError):
+                assert server.poll() is None, server.communicate()[0]
+                assert time.monotonic() < deadline, "oml serve did not answer within 30 s"
+                time.sleep(0.1)
+        assert status == 401
+        assert stat.S_IMODE(sock.lstat().st_mode) == 0o600  # only this user may connect
+        status, headers, body = get(sock, "/api/info", Authorization="Bearer socket-token")
+        assert status == 200 and json.loads(body)["uploads"]["enabled"] is False
+        assert headers["content-security-policy"] == "frame-ancestors 'self'"
+        status, _, body = get(sock, "/api/files", Authorization="Bearer socket-token")
+        assert status == 200 and [f["name"] for f in json.loads(body)["files"]] == ["walk.c3d"]
+    finally:
+        server.send_signal(signal.SIGTERM)  # as a supervisor such as systemd stops it
+        output = server.communicate(timeout=30)[0]
+    assert server.returncode == 0, output  # a clean exit, after cleaning up:
+    assert not sock.exists()
+    assert f"Listening on the Unix socket {sock}" in output
+    assert "Turned off in the settings: uploads" in output
+    assert "socket-token" not in output  # a token given in OML_TOKEN is never printed
+
+
+@unix_only
+def test_the_socket_takes_only_its_own_place(short_dir: Path) -> None:
+    path = short_dir / "oml.sock"
+    path.write_text("not a socket")
+    with pytest.raises(typer.BadParameter, match="not a socket"):
+        _unix_socket(path)
+    path.unlink()
+    live = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    live.bind(str(path))
+    live.listen()
+    try:
+        with pytest.raises(typer.BadParameter, match="another server is listening"):
+            _unix_socket(path)
+    finally:
+        live.close()
+    assert path.exists()  # left behind by a server that stopped: replaced
+    listener, inode = _unix_socket(path)
+    listener.close()
+    assert path.lstat().st_ino == inode and stat.S_IMODE(path.lstat().st_mode) == 0o600
+    with pytest.raises(typer.BadParameter, match="too long"):
+        _unix_socket(short_dir / ("x" * 100))
+    with pytest.raises(typer.BadParameter, match="cannot create"):
+        _unix_socket(short_dir / "missing" / "oml.sock")
+
+
+@unix_only
+def test_serve_refuses_a_port_with_a_socket_and_bad_settings(
+    tmp_path: Path, short_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = tmp_path / "config.json"
+    monkeypatch.setenv("OML_CONFIG", str(config))
+    serve = ["serve", "--root", str(tmp_path), "--uds", str(short_dir / "oml.sock")]
+    result = runner.invoke(app, [*serve, "--port", "9000"])
+    assert result.exit_code == 2 and "not both" in flat(result.output)
+    for settings, message in [
+        ({"server.uploads": "maybe"}, "must be true or false"),
+        ({"pycgm2.enabled": 2}, "must be true or false"),
+        ({"server.frame_ancestors": ["https://a.example.org; script-src *"]}, "is not an origin"),
+    ]:
+        config.write_text(json.dumps(settings))
+        result = runner.invoke(app, serve)
+        assert result.exit_code == 2 and message in flat(result.output), result.output
+    assert not (short_dir / "oml.sock").exists()

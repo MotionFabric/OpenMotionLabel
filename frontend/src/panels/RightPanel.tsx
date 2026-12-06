@@ -193,12 +193,15 @@ const TABS: { id: RightTab; title: string }[] = [
 ];
 
 export function RightPanel() {
-  const tab = useStore((s) => s.rightTab);
+  const chosen = useStore((s) => s.rightTab);
   const setTab = useStore((s) => s.setRightTab);
+  const cgm = useStore((s) => s.info?.pycgm2.enabled !== false);
+  const tabs = cgm ? TABS : TABS.filter((t) => t.id !== "cgm");
+  const tab = tabs.some((t) => t.id === chosen) ? chosen : "graphs";
   return (
     <>
       <nav className="tabs">
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <button key={t.id} className={t.id === tab ? "active" : ""} onClick={() => setTab(t.id)}>
             {t.title}
           </button>

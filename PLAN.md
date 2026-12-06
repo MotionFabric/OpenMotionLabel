@@ -982,6 +982,105 @@ Each phase ends in something usable. Rough effort assumes one developer with an 
   - Publishing steps, the user's: create the repository, push, set Pages to GitHub Actions, add the PyPI trusted publisher and the `pypi` environment, tag v1.0.0rc1.
   - PLAN.md (local paths, subject codes, private-corpus statistics) becomes public with the repository unless trimmed first.
 
+### Notes (6 Dec 2026): running behind a reverse proxy, for 1.0.0rc2
+
+- **Why:** a web portal that embeds OpenMotionLabel runs one `oml serve` per user in a sandbox
+  without network. It sits behind the portal's own login and reverse proxy, at a path prefix,
+  shown in a frame. 1.0.0rc1 could not do that, as checked behind a prefix-stripping stand-in
+  proxy on Linux:
+  - The built UI asked for `/assets/…` and `/api/…` at the site root, so the page stayed blank
+    under a prefix.
+  - The server listened on a TCP port only, which a sandbox without network can't offer.
+  - The token came only as a cookie, and `X-Frame-Options: DENY` was fixed.
+- **Built (in the working tree, not committed):**
+  - **Relative URLs:** Vite `base: "./"` (`frontend/vite.config.ts`) and `api/…` paths in
+    `frontend/src/api/client.ts`. One build works at `/` and under any prefix a proxy strips. The
+    page must be opened with the prefix's trailing slash; the proxy redirects to it.
+  - **`oml serve --uds PATH`** (`cli.py`), not on Windows:
+    - The command binds the socket itself under umask 0177 (mode 0600: only this user) and hands
+      it to uvicorn. uvicorn's own `uds=` makes sockets 0666.
+    - A stale socket file (connection refused) is replaced. A regular file, a symlink or a live
+      server's socket is refused, and so is a path over 103 bytes (macOS's limit).
+    - At exit the file is removed, but only while it is still ours (same inode).
+    - `--port` with `--uds` is an error, and no browser is opened.
+    - The token is printed only if it was generated, so a supervisor that sets `OML_TOKEN` can
+      log the startup lines.
+  - **Bearer token:** `Authorization: Bearer <token>` is accepted besides the cookie
+    (`server/app.py`), and 401s carry `WWW-Authenticate: Bearer`. Tokens are compared as bytes,
+    so a non-ASCII value no longer makes `compare_digest` raise.
+  - **Settings** (`config.py`); `/api/info` reports the last two:
+    - `server.frame_ancestors`: `'self'`, `'none'` or origins, validated so that no other
+      directive can slip in. It gives `Content-Security-Policy: frame-ancestors …` instead of
+      `X-Frame-Options: DENY`.
+    - `server.uploads`: false hides Upload, and `/api/uploads` answers 403.
+    - `pycgm2.enabled`: false hides the CGM tab. `/api/pycgm2` then says it is off without
+      looking for pyCGM2, and `cgm/*` answers 403.
+  - **SIGTERM:** uvicorn raises the signal again after its graceful shutdown, so the default
+    action used to end the process before `serve`'s `finally` ran. The pyCGM2 worker was left
+    running, and with `--uds` the socket file stayed. `serve` now turns SIGTERM into a normal
+    exit (code 0). Ctrl+C still exits with 130, after cleaning up.
+  - **Security headers:** the guard's own refusals (a foreign Host, no token) now carry them too.
+  - **Docs:**
+    - New pages: `guide/reverse-proxy.md`, with nginx and Caddy sketches, and
+      `reference/stability.md`.
+    - Updated: privacy-and-security, uploads-and-remote and the generated reference pages.
+    - CHANGELOG "Unreleased".
+  - **Release smoke test:**
+    - The page's assets must be `./assets/…`, and they must load.
+    - Except on Windows, `oml serve --uds` must answer over the socket with a Bearer token. The
+      socket must be 0600, SIGTERM must remove it, and a given token must not be printed.
+- **Checked** on Linux, in a copy of the working tree without the macOS `._*` files:
+  - pytest 304 passed (16 new), ruff, mypy, `tools/docs/reference.py --check` and
+    `mkdocs build --strict`.
+  - Frontend: typecheck, vitest 50 passed (2 new), build.
+  - The wheel, installed in a fresh venv, passes the smoke test.
+  - In a browser behind a stand-in proxy at `/apps/label/`, over the socket with the Bearer
+    header:
+    - The UI and a trial's 3D view and data load, and no cookie is set.
+    - Upload and the CGM tab are hidden.
+    - The proxy's own page may frame it; another origin is refused.
+- **Not changed:**
+  - The cookie keeps `Path=/`. The proxy strips the prefix, so OpenMotionLabel never knows it; a
+    root-path option would need the auth guard to test the path after the prefix.
+  - `/api` stays private (see the Stability page).
+- **Releasing it (recommendation):**
+  - **A new version on PyPI is needed.** These are features, not internal changes: a new option,
+    new settings, a new way to send the token and a changed UI build. And an embedding platform
+    installs OpenMotionLabel only as a pinned PyPI release, never from git, so it can use none of
+    this until it is published.
+  - **Publish it as 1.0.0rc2, not as a separate pre-release of 1.1:**
+    - **Nothing breaks.** Every default stays as in rc1: 127.0.0.1, cookie login, no framing,
+      uploads and pyCGM2 on. The 1.0 candidate can take it.
+    - **The promise ships once.** The Stability page defines what 1.0.0 promises. It should come
+      with 1.0.0, embedding included, rather than 1.1 widening the promise right after.
+    - **New users keep the 1.0 line.** No final release exists, so `pip install openmotionlabel`
+      installs the newest pre-release. A `1.1.0a1` published now would be what every new user
+      gets before 1.0.0 is out. rc1 → rc2 → 1.0.0 keeps the line simple.
+    - **The platform can start now.** rc2 is the pre-release with the proxy features that the
+      embedding platform needs to start: it pins `openmotionlabel==1.0.0rc2`, and
+      `>=1.0,<2` after 1.0.0.
+    - **The other routes:** "no new version" leaves the platform without these features. "1.0.0
+      now" would ship new features without a candidate round.
+  - **Then 1.0.0**, once rc2 has passed the release workflow on Windows, macOS and Linux and the
+    Windows check of Phase 8 is done. Later features go into 1.1, 1.2 and so on, as minor
+    versions under the Stability rules: JSON outputs with a schema version, a deep link to a
+    trial, more round-trip checks.
+  - **Steps** (`docs/development/releasing.md`):
+    1. Set `__version__ = "1.0.0rc2"`; the working tree still says 1.0.0rc1.
+    2. Move "Unreleased" under `## 1.0.0rc2` in CHANGELOG.md.
+    3. Run the local checks, then commit.
+    4. Tag `v1.0.0rc2` and push.
+
+    The `rc` tag makes it a pre-release on GitHub and on PyPI.
+- **Open:**
+  - **`--uds-mode`:** needed if a proxy running as another user (separate service accounts) must
+    connect; for now only the owner can. Adding it later is a minor change.
+  - **The nginx and Caddy examples** are untested; neither is installed on the Linux machine.
+  - **macOS `._*.yaml` files:** the marker-set library reads every `*.yaml`, including the
+    AppleDouble files of a checkout copied through a non-Mac file system. `oml markersets` then
+    fails with a UnicodeDecodeError, and ruff fails on the `._*.py` files. Ignoring dot-files
+    in the library is a one-line fix.
+
 ## 9. Verification
 
 - **Unit tests (pytest):**
