@@ -5,6 +5,7 @@ from pathlib import Path
 
 import ezc3d
 import numpy as np
+import pytest
 
 from openmotionlabel.forceplates import compute_force_plates
 from openmotionlabel.io import Trial, read_c3d
@@ -28,6 +29,37 @@ def test_type2_plate_matches_ezc3d(c3d_file: Path) -> None:
     )
     assert np.isnan(ours.cop[~contact]).all()
     np.testing.assert_allclose(ours.corners, reference["corners"].T)
+
+
+CORNERS = np.array([[0, 0, 0], [500, 0, 0], [500, 400, 0], [0, 400, 0]], dtype=float).T
+TURNED = np.array([[0, -1, 0], [1, 0, 0], [0, 0, 1]], dtype=float)
+
+
+@pytest.mark.parametrize("origin_z", [40.5, -40.5])
+@pytest.mark.parametrize(
+    "corners",
+    [CORNERS, TURNED @ CORNERS + [[800], [300], [0]], CORNERS[:, [3, 2, 1, 0]]],
+    ids=["aligned", "turned", "z-down"],
+)
+def test_moment_and_cop_match_ezc3d_for_any_origin_and_layout(
+    make_c3d: Callable[..., Path], tmp_path: Path, origin_z: float, corners: np.ndarray
+) -> None:
+    # Both reverse an ORIGIN with a negative z (the sensor lies below the surface), and both give
+    # the moment about the surface centre, for plates turned in the lab or with z pointing down.
+    c = ezc3d.c3d(str(make_c3d()))
+    c["parameters"]["FORCE_PLATFORM"]["CORNERS"]["value"] = corners.reshape(3, 4, 1)
+    c["parameters"]["FORCE_PLATFORM"]["ORIGIN"]["value"] = np.array([[1.0], [-2.0], [origin_z]])
+    path = tmp_path / "plate.c3d"
+    c.write(str(path))
+    plate = compute_force_plates(read_c3d(path)).plates[0]
+    reference = ezc3d.c3d(str(path), extract_forceplat_data=True)["data"]["platform"][0]
+    np.testing.assert_allclose(plate.force, reference["force"].T, atol=1e-9)
+    np.testing.assert_allclose(plate.moment, reference["moment"].T, atol=1e-6)
+    contact = ~np.isnan(plate.cop[:, 0])
+    assert contact.any()
+    np.testing.assert_allclose(
+        plate.cop[contact], reference["center_of_pressure"].T[contact], atol=1e-4
+    )
 
 
 def test_moment_is_about_the_surface_centre(c3d_file: Path) -> None:

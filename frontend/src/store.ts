@@ -25,6 +25,7 @@ import type {
 } from "./api/types";
 import { labelColors } from "./colors";
 import { DEFAULT_EXTENT, type Extent, commands, type TargetJson, targetFor } from "./commands";
+import { folderOf, labelIndex, readLink, type TrialLink, withOpen } from "./link";
 import {
   allGaps,
   channelOfLabel,
@@ -174,7 +175,10 @@ interface State {
 
   init: () => Promise<void>;
   openFolder: (path: string) => Promise<void>;
-  openTrial: (path: string) => Promise<void>;
+  /** Open a trial of the data folder; whether it opened. */
+  openTrial: (path: string) => Promise<boolean>;
+  /** Open a link's trial (`?open=`): its folder, its marker set, its frame and its marker. */
+  openLink: (link: TrialLink) => Promise<void>;
   setMarkerset: (name: string) => Promise<void>;
   setFrame: (frame: number) => void;
   step: (delta: number) => void;
@@ -292,6 +296,14 @@ function labelDerived(labels: string[], markerset: MarkerSetDef | null, isStatic
 async function loadFills(id: string, nFrames: number, version: number, samples: number): Promise<FillData> {
   if (samples === 0) return { version, tracks: new Map() };
   return makeFillData(nFrames, await api.fills(id));
+}
+
+/** The page's address names the open trial (`?open=`, see link.ts), so a reload comes back to it. */
+function followInAddress(path: string) {
+  if (typeof window === "undefined") return;
+  const { pathname, search, hash } = window.location;
+  const next = withOpen(search, path);
+  if (next !== search) window.history.replaceState(window.history.state, "", `${pathname}${next}${hash}`);
 }
 
 async function loadTrial(meta: TrialMeta) {
@@ -450,7 +462,14 @@ export const useStore = create<State>()((set, get) => {
         await authenticate();
         const info = await api.info();
         set({ info, authFailed: false });
-        await get().openFolder("");
+        const link = typeof window === "undefined" ? null : readLink(window.location.search);
+        if (link) {
+          await get().openFolder(folderOf(link.open));
+          if (!get().folder) await get().openFolder(""); // no such folder: the data folder
+          await get().openLink(link);
+        } else {
+          await get().openFolder("");
+        }
       } catch (error) {
         if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
           set({ authFailed: true });
@@ -487,10 +506,37 @@ export const useStore = create<State>()((set, get) => {
           range: null,
           autoReport: null,
         });
+        followInAddress(loaded.trial.meta.path);
+        return true;
       } catch (error) {
         get().notify({ kind: "error", text: message(error) });
+        return false;
       } finally {
         set({ trialLoading: false });
+      }
+    },
+
+    openLink: async (link) => {
+      if (!(await get().openTrial(link.open))) return;
+      let trial = get().trial;
+      if (!trial) return;
+      if (link.markerset && link.markerset !== trial.meta.markerset) {
+        // as the Info tab's choice: only before any label is edited, since the label order changes
+        if (trial.meta.can_undo || (get().project?.pending ?? 0) > 0) {
+          get().notify({
+            kind: "info",
+            text: `${trial.meta.name} keeps its marker set: its labels were edited.`,
+          });
+        } else {
+          await get().setMarkerset(link.markerset);
+          trial = get().trial ?? trial;
+        }
+      }
+      if (link.frame !== null) get().setFrame(link.frame - trial.meta.first_frame);
+      if (link.marker) {
+        const label = labelIndex(trial.meta.labels, link.marker);
+        if (label >= 0) get().selectLabel(label);
+        else get().notify({ kind: "info", text: `${trial.meta.name} has no marker labeled ${link.marker}.` });
       }
     },
 

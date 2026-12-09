@@ -2,6 +2,27 @@
 
 All notable changes to OpenMotionLabel. Versions follow [semantic versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- **Links to a trial.** A page address with `?open=` and a trial's path in the data folder
+  (`?open=S01/M0/walk01.c3d`) opens that trial when the page loads, its folder shown in Files.
+  Optional parts choose its marker set (`markerset=pig_full`, before any label is edited), its
+  frame (`frame=120`, numbered as the timeline numbers frames) and a marker to select
+  (`marker=LKNE`). The address then keeps only `open` and follows the trial opened next, so a
+  reload comes back to it. Links work behind a reverse proxy too, under its prefix, and after a
+  `?token=` link. The Stability page now covers them. See
+  [Links to a trial](https://motionfabric.github.io/OpenMotionLabel/guide/interface/#links-to-a-trial).
+
+### Fixed
+
+- The documentation of `ForcePlate.moment` said that ezc3d's `moment` output uses the opposite
+  sign for the ORIGIN offset. It doesn't: force, moment and centre of pressure equal ezc3d's,
+  also for an ORIGIN with a negative z (both reverse it: the sensor lies below the surface) and
+  for plates turned in the lab or with z pointing down. A new test compares them. The code is
+  unchanged.
+
 ## 1.0.0rc2
 
 ### Running behind a reverse proxy

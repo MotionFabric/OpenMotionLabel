@@ -1081,6 +1081,87 @@ Each phase ends in something usable. Rough effort assumes one developer with an 
     fails with a UnicodeDecodeError, and ruff fails on the `._*.py` files. Ignoring dot-files
     in the library is a one-line fix.
 
+### Notes (7 Dec 2026): force plate moments and a round-trip survey
+
+- **Force plate moments (a documentation fix):**
+  - `ForcePlate.moment`'s docstring said ezc3d's `moment` uses the opposite sign for the ORIGIN
+    offset. It doesn't.
+  - Synthetic type-2 plates with ORIGIN z = +40.5 and −40.5 mm, each aligned, turned 90° in the
+    lab and with z pointing down: force, moment and centre of pressure equal ezc3d's (difference
+    0). Both reverse an ORIGIN with a negative z.
+  - On 31 real recordings with three type-2 plates, the second plate differs from ezc3d by at most
+    2.5e-5 N and 0.009 N·mm. Its corners are off-square by about 1e-4 mm, and the two build the
+    plate axes from them with different rounding.
+  - Fixed: the docstrings in `forceplates.py`. New test:
+    `test_moment_and_cop_match_ezc3d_for_any_origin_and_layout`. The code is unchanged.
+- **Round-trip survey** (input for the "more round-trip checks" of 1.x):
+  - `read_c3d` → `write_c3d` → `read_c3d` → `diff_trials` on 3,557 real C3D files from two labs:
+    static and dynamic trials, processed Plug-in Gait with model outputs and plates.
+  - No errors, and no differences in points, residuals, analogs or events.
+  - Two parameter changes lose nothing:
+    1. **A string parameter that holds one empty string comes back empty** (`['']` → `[]`):
+       ezc3d's writer drops it. 10 files: `SUBJECTS:MARKER_SETS` (6) and `POINT:DESCRIPTIONS` (4).
+    2. **`EVENT:TIMES` is rewritten** as 0 minutes and minutes × 60 + seconds (`_write_events`).
+       1 file changed: an event stored with a garbage minutes value (−2147483648) and NaN seconds
+       comes back with 0 minutes; its time stays NaN.
+  - When `diff_trials` gets its explicit list of normalisations, these two belong in it, and
+    every other difference stays a failure.
+- **Releasing it (recommendation):**
+  - **No new version for this alone.** Only docstrings and a test change; the code and its
+    results stay the same, so nothing in the published 1.0.0rc2 misleads a user beyond one
+    docstring.
+  - It ships with the next release (1.0.0 or another candidate), under "Fixed" in the
+    CHANGELOG's "Unreleased" section, already written.
+  - The survey needs no release until the `diff_trials` extension is built, a minor version in
+    1.x.
+
+### Notes (9 Dec 2026): links to a trial
+
+A portal that embeds OpenMotionLabel sends people to one trial: a labeling task waiting for
+them, or a marker a later analysis warned about. Until now it could only open the interface and
+say where the trial is. This is the deep link of the "scripting and API" release (O2 in the
+portal's plan); the rest of that release (a Python API reference, `oml info --json` with the
+labeling status and a schema version, `check-io --json`, JSON errors) is not built yet.
+
+- **The link:** `?open=<path in the data folder>`, with optional `markerset=`, `frame=` and
+  `marker=`. `frontend/src/link.ts` reads it; the store's `openLink` opens the trial, then:
+  - changes the marker set only as the Info tab does, before any label is edited (the server
+    refuses a change after edits, and a trial reopened from its edit log keeps the log's set);
+  - goes to the frame, numbered as the timeline numbers frames (the C3D's first frame on), and
+    clamps it to the trial;
+  - selects the marker by its label, or by its name after a subject prefix when only one label
+    has it, and says so when the trial has no such marker.
+- **The address follows the open trial:** opening any trial sets `?open=` with
+  `history.replaceState` and drops the link's other parts, so a reload or a bookmark comes back
+  to the trial without applying the frame or the marker set again. Other parameters stay.
+- **Unchanged:** the server and its API. Opening a trial was already `POST /api/trials`, which
+  checks that the path stays in the data folder; a link adds no way in, it only does what a
+  click in Files does. `authenticate()` already kept every parameter but `token`.
+- **Checked:**
+  - `frontend/src/link.test.ts` (9 new): reading links, folders, the address, labels with and
+    without a subject prefix; opening a link with its marker set, frame and marker, a frame
+    beyond the trial, a marker it hasn't, a trial whose labels were edited, a trial that doesn't
+    open. `client.test.ts` (1 new): a `?token=` link keeps the trial's link when the token goes.
+  - `npm run typecheck`, `npm test` (60) and `npm run build` on Linux, in a copy of the
+    working tree with its own `node_modules` (the checkout's are a macOS install);
+    `mkdocs build --strict`.
+  - A wheel of that build (its version marked `1.0.0rc3.dev0`, never published) behind an
+    embedding portal's proxy, under its prefix, on a Unix socket with the Bearer token: the link
+    opened a static, a walking trial at frame 120 with LKNE selected, and another trial with the
+    `cgm24_full` marker set; each time the address then held `open` alone. Auto-label and Save in
+    the opened trial worked as from the Files panel.
+- **Docs:** "Links to a trial" in `docs/guide/interface.md`, a "Links" row on the Stability
+  page, and the prefix in `docs/guide/reverse-proxy.md`.
+- **Releasing it (recommendation):**
+  - **A new version on PyPI is needed:** a portal installs OpenMotionLabel only as a pinned
+    release, so it can't send people to a trial until one has links.
+  - **Publish it as 1.0.0rc3, with the force-plate documentation fix of 7 Dec:** it adds a
+    feature and changes no default, as rc2 did, and the Stability page should promise links
+    from 1.0.0 on rather than widen the promise in 1.1. No final release exists yet, so a 1.1
+    pre-release would become what `pip install openmotionlabel` installs.
+  - **Steps** (`docs/development/releasing.md`): set `__version__ = "1.0.0rc3"`, move
+    "Unreleased" under `## 1.0.0rc3`, run the local checks, commit, tag `v1.0.0rc3` and push.
+
 ## 9. Verification
 
 - **Unit tests (pytest):**

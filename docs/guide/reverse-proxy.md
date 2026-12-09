@@ -8,7 +8,8 @@ proxy and `oml serve` run on the same computer.
 
 - **Strips its prefix:** `/label/api/info` reaches OpenMotionLabel as `/api/info`. The interface
   asks for everything with relative URLs, so it works under any prefix, as long as the page is
-  opened with its trailing slash: redirect `/label` to `/label/`.
+  opened with its trailing slash: redirect `/label` to `/label/`. A
+  [link to a trial](interface.md#links-to-a-trial) keeps its query: `/label/?open=S01/M0/walk01.c3d`.
 - **Sends `Host: localhost`:** `oml serve` only answers requests addressed to localhost (or to a
   name given with `--public-host`).
 - **Logs people in, then adds the token:** it sends OpenMotionLabel's access token in an

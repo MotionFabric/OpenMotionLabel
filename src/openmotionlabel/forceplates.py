@@ -10,7 +10,8 @@ Conventions (C3D standard, as implemented by ezc3d):
 
 * plate axes come from the corners (corner 1 in the +x+y quadrant, then counter-clockwise);
 * FORCE_PLATFORM:ORIGIN is the vector from the surface centre to the sensor origin, in plate
-  coordinates;
+  coordinates; the sensor lies below the surface, so an ORIGIN with a negative z is reversed, as
+  BTK and ezc3d do;
 * forces and moments are rotated into the lab frame; the COP lies on the plate surface.
 """
 
@@ -43,8 +44,9 @@ class ForcePlate:
     force: NDArray[np.float64] | None = None
     """(N, 3) at the analog rate, lab frame (N)."""
     moment: NDArray[np.float64] | None = None
-    """(N, 3) moment about the centre of the plate surface, lab frame (N·mm). Note: ezc3d's
-    ``moment`` output uses the opposite sign for the ORIGIN offset; its COP agrees with ours."""
+    """(N, 3) moment about the centre of the plate surface, lab frame (N·mm). It equals ezc3d's
+    ``moment`` output, also for an ORIGIN with a negative z and for plates turned in the lab or
+    with z pointing down (see the tests)."""
     cop: NDArray[np.float64] | None = None
     """(N, 3) on the plate surface (mm); NaN while the normal force is below the threshold."""
     free_moment: NDArray[np.float64] | None = None

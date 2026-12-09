@@ -41,3 +41,28 @@
 | Ctrl/⌘ Z | Undo |
 | Ctrl/⌘ Shift Z, Ctrl Y | Redo |
 | Ctrl/⌘ S | Save |
+
+## Links to a trial
+
+A link can open a trial directly: add `?open=` and the trial's path in the data folder to the
+page's address, with `/` between folders, as the Files panel lists it. Three more parts are
+optional:
+
+| Part | What it does |
+|---|---|
+| `open` | The trial to open, such as `S01/M0/walk01.c3d`. The Files panel shows its folder. |
+| `markerset` | The marker set to open it with, by the name `oml markersets` lists, such as `pig_full` or `cgm24_full`. It applies before any label is edited; afterwards the trial keeps its set. |
+| `frame` | The frame to show, numbered as the timeline numbers it (the C3D file's own numbers). |
+| `marker` | The marker to select, by its label, as a click in the marker list selects it. A label with a subject prefix (`S01:LKNE`) is found by its name alone too. |
+
+```text
+http://127.0.0.1:8765/?open=S01/M0/walk01.c3d&markerset=pig_full&frame=120&marker=LKNE
+```
+
+Encode the parts as any address does: a space is `%20`, an `&` in a name `%26`. With a token
+link from `oml serve`, keep its `token=` and add the link's parts after it. A trial that isn't in
+the data folder, or isn't a C3D file, opens nothing and the page says why.
+
+Once the trial is open the address keeps only `open`, and it follows the trial you open next, so
+reloading the page or a bookmark comes back to it. Behind a reverse proxy the link starts with
+the proxy's prefix: `https://lab.example.org/label/?open=S01/M0/walk01.c3d`.
