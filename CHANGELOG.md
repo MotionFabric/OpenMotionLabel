@@ -2,7 +2,7 @@
 
 All notable changes to OpenMotionLabel. Versions follow [semantic versioning](https://semver.org/).
 
-## Unreleased
+## 1.0.0rc3
 
 ### Added
 
